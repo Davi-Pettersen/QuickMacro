@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe9a0"/>
+      <stop offset="0.5" stop-color="#d99a1c"/>
+      <stop offset="1" stop-color="#7a4a08"/>
+    </linearGradient>
+    <radialGradient id="night" cx="256" cy="220" r="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2d447c"/>
+      <stop offset="1" stop-color="#070a14"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="110" x2="0" y2="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff6c2"/>
+      <stop offset="0.42" stop-color="#ffcc38"/>
+      <stop offset="0.52" stop-color="#e59a0c"/>
+      <stop offset="0.82" stop-color="#ffc233"/>
+      <stop offset="1" stop-color="#8f5206"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .edge { fill: none; stroke: #1c0e00; stroke-width: 20; stroke-linejoin: round; }
+    .gold { fill: url(#gold); fill-rule: evenodd; stroke: #fff3bd; stroke-opacity: 0.6; stroke-width: 3; stroke-linejoin: round; }
+  </style>
+  <rect x="6" y="6" width="500" height="500" rx="92" fill="url(#rim)"/>
+  <rect x="30" y="30" width="452" height="452" rx="70" fill="url(#night)" stroke="#120a00" stroke-width="5"/>
+  <rect x="45" y="45" width="422" height="422" rx="57" fill="none" stroke="#d99a1c" stroke-opacity="0.55" stroke-width="3"/>
+  <g transform="translate(256 260) scale(0.85) translate(-265 -269)">
+    <path d="M 140 322 L 206 300 C 232 346 276 378 348 384 C 318 420 248 434 202 404 C 172 384 152 356 140 322 Z" class="edge"/>
+    <path d="M 162 118 C 228 118 272 174 272 243 C 272 312 228 368 162 368 C 96 368 52 312 52 243 C 52 174 96 118 162 118 Z M 162 166 C 192 186 210 213 210 243 C 210 275 192 304 162 322 C 132 304 114 275 114 243 C 114 213 132 186 162 166 Z" class="edge"/>
+    <path d="M 140 322 L 206 300 C 232 346 276 378 348 384 C 318 420 248 434 202 404 C 172 384 152 356 140 322 Z" class="gold"/>
+    <path d="M 162 118 C 228 118 272 174 272 243 C 272 312 228 368 162 368 C 96 368 52 312 52 243 C 52 174 96 118 162 118 Z M 162 166 C 192 186 210 213 210 243 C 210 275 192 304 162 322 C 132 304 114 275 114 243 C 114 213 132 186 162 166 Z" class="gold"/>
+    <path d="M 264 128 L 326 128 L 370 250 L 414 128 L 476 128 L 476 144 L 454 160 L 456 334 L 478 350 L 478 366 L 396 366 L 396 350 L 412 334 L 410 224 L 378 312 L 362 312 L 330 224 L 328 334 L 344 350 L 344 366 L 262 366 L 262 350 L 284 334 L 286 160 L 264 144 Z" class="edge"/>
+    <path d="M 264 128 L 326 128 L 370 250 L 414 128 L 476 128 L 476 144 L 454 160 L 456 334 L 478 350 L 478 366 L 396 366 L 396 350 L 412 334 L 410 224 L 378 312 L 362 312 L 330 224 L 328 334 L 344 350 L 344 366 L 262 366 L 262 350 L 284 334 L 286 160 L 264 144 Z" class="gold"/>
+  </g>
+</svg>

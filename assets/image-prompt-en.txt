@@ -1,0 +1,97 @@
+IMAGE REQUEST: QuickMacro addon
+===============================
+
+Attach these files together with this text:
+logo-1-tecla.png, logo-2-barra.png, logo-3-checklist.png, logo-4-emblema.png
+
+If your tool creates one image at a time, send "CONTEXT" and "RULES" together
+with one image section at a time.
+
+
+CONTEXT
+-------
+I need logos for QuickMacro, a World of Warcraft: Forever addon that builds
+macros with checkboxes. The player picks a spell, ticks options (mouseover,
+focus, @cursor and so on) and saves the macro. The logo should convey
+"quick and easy macros".
+
+The 4 attached images are drafts. I want an improved version of each one,
+keeping its concept and colors, with a professional finish.
+
+They will be used in two places:
+1. Project logo on CurseForge (large)
+2. Addon icon inside the game (very small, from 16x16 to 64x64)
+
+
+RULES FOR ALL 4 IMAGES
+----------------------
+- Square PNG (1:1), preferably 1024x1024, at least 400x400
+- Rounded square with a transparent background outside the border. If that is
+  not possible, fill the whole square
+- Fantasy game icon style: big shapes, thick outlines, soft glow, high contrast
+- Recognizable at 32x32: few fine details, main element filling most of it
+- All 4 should look like one family: same border shape, light from above,
+  same lightning bolt style
+- Text: only what each image asks for, spelled exactly like that. No other
+  letters, watermarks or signatures
+- Original art: no Blizzard or World of Warcraft logo, characters, game icons
+  or other addons' logos
+
+
+IMAGE 1: KEYCAP
+---------------
+Concept:      a keyboard keycap with the letters QM and a golden lightning bolt
+Colors:       navy blue background (#24304F to #0A0E1A), gold border
+              (#FFE08A to #9A6A14), light silver keycap, dark blue letters,
+              yellow to orange bolt (#FFF6A8 to #FF9500)
+Improvements: chunkier 3D keycap that looks pressable; metallic gold border;
+              large centered QM, with the bolt not covering the letters
+Text:         QM
+
+
+IMAGE 2: SLASH /qm
+------------------
+Concept:      a lightning bolt shaped like a slash "/" with the command /qm below
+Colors:       purple background (#4A1D78 to #12061F), lilac border (#C99BFF to
+              #4B1F80), yellow to orange bolt, white text with a dark outline
+Improvements: the bolt should clearly read as a "/"; subtle sparks around it;
+              heavier /qm so it stays readable when small
+Text:         /qm
+
+
+IMAGE 3: CHECKLIST
+------------------
+Concept:      a parchment with three checkboxes (two ticked, one empty) and a
+              lightning bolt at the bottom right
+Colors:       brown leather background (#5A3A1E to #1D1008), bronze gold border
+              (#E6C07A to #6E4A1C), cream parchment, bright green check marks
+              (#3FD45A), golden bolt
+Improvements: textured parchment with worn edges; leather background texture;
+              bigger, brighter check marks; simple thick "text" lines
+Text:         none
+
+
+IMAGE 4: EMBLEM
+---------------
+Concept:      the letter Q made of a golden ring whose tail is a lightning bolt,
+              inside a hexagon with runes
+Colors:       dark teal background (#10333A to #041012), turquoise border
+              (#7FF5E1 to #0F6B60), golden ring (#FFEAA0 to #C8860F), white to
+              turquoise bolt
+Improvements: it must read instantly as the letter Q (today it looks like a ring
+              with a loose bolt on top); the bolt should grow out of the ring;
+              subtle runes on the hexagon
+Text:         none besides the Q symbol itself
+
+
+DELIVERY
+--------
+- 4 separate files, one image per file, not arranged in a grid
+- File names: logo-1-keycap.png, logo-2-slash.png, logo-3-checklist.png,
+  logo-4-emblem.png
+- Before delivering, check each image scaled down to 64x64 and 32x32
+
+
+MY EXTRA NOTES (optional)
+-------------------------
+-
