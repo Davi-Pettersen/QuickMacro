@@ -5,6 +5,9 @@ ns.MAX_BODY = 255
 ns.MAX_NAME = 16
 ns.MAX_COMMAND = 100
 
+-- Teclas que podem ter uma skill própria, na ordem em que o /cast as testa.
+ns.MODIFIERS = { "shift", "ctrl", "alt" }
+
 ns.EMOTES = {
     "/wave", "/bow", "/salute", "/thank", "/hello", "/bye",
     "/cheer", "/dance", "/kiss", "/hug", "/laugh", "/point",
@@ -18,7 +21,8 @@ local function FiltersApply(o) return o.targetMouseover or HasUnit(o) or not Fix
 
 -- A interface desenha uma checkbox por entrada, nesta ordem. Rótulos e explicações
 -- ficam em Locales.lua, pelo id da seção e pela chave da opção.
--- excludes: opção desmarcada quando esta é marcada. enabled: quando a opção faz efeito.
+-- excludes: opção desmarcada quando esta é marcada. enabled(opções, skills por tecla):
+-- quando a opção faz efeito.
 ns.SECTIONS = {
     {
         id = "targets",
@@ -27,7 +31,7 @@ ns.SECTIONS = {
             { key = "focus" },
             { key = "cursor", excludes = "player" },
             { key = "player", excludes = "cursor" },
-            { key = "altSelf", enabled = function(o) return not o.player end },
+            { key = "altSelf", enabled = function(o, modifiers) return not o.player and not modifiers.alt end },
             { key = "fallback", default = true,
               enabled = function(o) return HasUnit(o) and not FixedTarget(o) end },
         },
@@ -54,7 +58,7 @@ ns.SECTIONS = {
         id = "extras",
         options = {
             { key = "showtooltip", default = true },
-            { key = "setFocus" },
+            { key = "setFocus", enabled = function(_, modifiers) return not modifiers.shift end },
             { key = "stopcasting" },
             { key = "nochannel" },
             { key = "cancelaura" },
@@ -124,9 +128,11 @@ local function UnitClause(o, unit)
     return "[" .. table.concat(parts, ",") .. "]"
 end
 
-local function CastConditions(o)
+-- Condições de alvo do /cast, em ordem de prioridade. Valem para todas as skills.
+local function CastClauses(o, modifiers)
     local clauses = {}
-    if o.altSelf and not o.player then clauses[#clauses + 1] = "[mod:alt,@player]" end
+    -- Uma skill própria no Alt tem precedência sobre "Alt: em mim".
+    if o.altSelf and not o.player and not modifiers.alt then clauses[#clauses + 1] = "[mod:alt,@player]" end
     if o.mouseover then clauses[#clauses + 1] = UnitClause(o, "mouseover") end
     if o.focus then clauses[#clauses + 1] = UnitClause(o, "focus") end
 
@@ -145,30 +151,64 @@ local function CastConditions(o)
         clauses[#clauses + 1] = "[]"
     end
 
-    return table.concat(clauses)
+    return clauses
 end
 
--- spell = { name = string, rank = string ou nil } ou nil se nenhuma foi escolhida.
+-- Acrescenta a tecla a cada condição: "[@focus,harm]" vira "[mod:shift,@focus,harm]".
+local function WithModifier(clauses, key)
+    local modifier = "mod:" .. key
+    if #clauses == 0 then return "[" .. modifier .. "]" end
+    local result = {}
+    for i, clause in ipairs(clauses) do
+        local conditions = clause:sub(2, -2)
+        if conditions ~= "" then conditions = "," .. conditions end
+        result[i] = "[" .. modifier .. conditions .. "]"
+    end
+    return table.concat(result)
+end
+
+-- spell = skill usada sem tecla: { name = string, rank = string ou nil }, ou nil.
 -- command = linha extra digitada pelo jogador, ou nil.
-function ns.BuildMacro(o, spell, command)
+-- modifiers = { shift = skill, ctrl = skill, alt = skill }, todas opcionais.
+function ns.BuildMacro(o, spell, command, modifiers)
+    modifiers = modifiers or {}
     local lines = {}
     local function Add(line) lines[#lines + 1] = line end
-    local castName = spell and ns.CastName(spell)
     local extra = ns.Command(command)
     local targetClause = o.targetMouseover and UnitClause(o, "mouseover")
 
+    -- Uma parte do /cast para cada tecla com skill e, por último, a skill sem tecla.
+    local clauses = CastClauses(o, modifiers)
+    local casts, tooltip, notHeld = {}, {}, {}
+    for _, key in ipairs(ns.MODIFIERS) do
+        if modifiers[key] then
+            local name = ns.CastName(modifiers[key])
+            casts[#casts + 1] = WithModifier(clauses, key) .. " " .. name
+            tooltip[#tooltip + 1] = "[mod:" .. key .. "] " .. name
+            notHeld[#notHeld + 1] = "nomod:" .. key
+        end
+    end
+    if spell then
+        local name = ns.CastName(spell)
+        local conditions = table.concat(clauses)
+        if conditions ~= "" then conditions = conditions .. " " end
+        casts[#casts + 1] = conditions .. name
+        tooltip[#tooltip + 1] = name
+    end
+
     -- Uma macro só de alvo ou de emote não tem o que mostrar no #showtooltip.
-    local usesSomething = castName or o.trinket1 or o.trinket2
+    local usesSomething = #casts > 0 or o.trinket1 or o.trinket2
     if o.showtooltip and (usesSomething or not (targetClause or extra ~= "")) then
         -- Sem nome, o #showtooltip segue o primeiro /use ou /cast, que seria o berloque.
-        if castName and (o.trinket1 or o.trinket2) then
-            Add("#showtooltip " .. castName)
+        if #casts > 0 and (o.trinket1 or o.trinket2) then
+            Add("#showtooltip " .. table.concat(tooltip, "; "))
         else
             Add("#showtooltip")
         end
     end
     -- Definir foco vem antes de tudo: com Shift, nada mais deve acontecer.
-    if o.setFocus then
+    -- Uma skill própria no Shift tem precedência.
+    if o.setFocus and not modifiers.shift then
         Add("/focus [mod:shift,@mouseover,exists][mod:shift]")
         Add("/stopmacro [mod:shift]")
     end
@@ -184,12 +224,13 @@ function ns.BuildMacro(o, spell, command)
     if o.stopcasting then Add("/stopcasting") end
     if o.trinket1 then Add("/use 13") end
     if o.trinket2 then Add("/use 14") end
-    if castName then
-        if o.cancelaura then Add("/cancelaura " .. spell.name) end
-        local conditions = CastConditions(o)
-        if conditions ~= "" then conditions = conditions .. " " end
-        Add("/cast " .. conditions .. castName)
+    if spell and o.cancelaura then
+        -- Com outra tecla segurada, a skill sem tecla não é usada nem cancelada.
+        local condition = ""
+        if #notHeld > 0 then condition = "[" .. table.concat(notHeld, ",") .. "] " end
+        Add("/cancelaura " .. condition .. spell.name)
     end
+    if #casts > 0 then Add("/cast " .. table.concat(casts, "; ")) end
     -- Mesma condição do /target: se o alvo não foi trocado, não há o que restaurar.
     if targetClause and o.restoreTarget then Add("/targetlasttarget " .. targetClause) end
     if o.clearerrors then Add("/run UIErrorsFrame:Clear()") end

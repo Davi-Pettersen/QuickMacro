@@ -8,10 +8,12 @@ local COLUMN = (WIDTH - MARGIN * 2) / COLUMNS
 local ROW = 22
 local BOX_HEIGHT = 150
 local SIDE_DROPDOWN = 140 -- listas de emotes e de macros, encostadas à direita
+local MODIFIER_LABELS = { shift = "Shift:", ctrl = "Ctrl:", alt = "Alt:" }
 
 local db
 local window
-local selected     -- skill escolhida na lista
+local selected     -- skill usada sem tecla segurada
+local modifiers = {} -- skills por tecla: shift, ctrl, alt
 local command = "" -- linha extra antes da skill
 local editing      -- macro do jogo aberta para edição: { name, body, isCharacter, textOnly }
 local nameTyped    -- o jogador escreveu o próprio nome para a macro
@@ -83,7 +85,7 @@ local function UpdateChecks()
     for _, section in ipairs(ns.SECTIONS) do
         for _, option in ipairs(section.options) do
             local check = window.checks[option.key]
-            local enabled = not option.enabled or option.enabled(db.options)
+            local enabled = not option.enabled or option.enabled(db.options, modifiers)
             check:SetChecked(db.options[option.key])
             check:SetEnabled(enabled and true or false)
             check.label:SetFontObject(enabled and GameFontHighlightSmall or GameFontDisableSmall)
@@ -105,36 +107,75 @@ local function Regenerate()
         SetStatus(ns.L.textKept)
         return
     end
-    ShowEditorText(ns.BuildMacro(db.options, selected, command))
-    local needsSpell = not selected and not db.options.targetMouseover and ns.Command(command) == ""
+    ShowEditorText(ns.BuildMacro(db.options, selected, command, modifiers))
+    local needsSpell = not selected and not next(modifiers)
+        and not db.options.targetMouseover and ns.Command(command) == ""
     SetStatus(needsSpell and ns.L.pickSpell or "")
 end
 
-local function SelectSpell(spell)
-    selected = spell
-    if editing then editing.textOnly = false end
-    if not nameTyped then
+-- slot nil = skill sem tecla; "shift", "ctrl" ou "alt" = skill daquela tecla.
+-- spell nil tira a skill da tecla.
+local function SelectSpell(spell, slot)
+    if slot then modifiers[slot] = spell else selected = spell end
+    if editing and spell then editing.textOnly = false end
+    if spell and not slot and not nameTyped then
         window.nameBox:SetText(ns.Truncate(spell.name, ns.MAX_NAME))
     end
+    -- Uma tecla com skill desativa a opção que usaria a mesma tecla.
+    UpdateChecks()
     Regenerate()
 end
 
-local function IsSelected(spell)
-    return selected ~= nil and selected.key == spell.key
+-- Gera a lista de skills de uma posição (ver SelectSpell).
+local function SpellMenu(slot)
+    local function IsSelected(spell)
+        local current
+        if slot then current = modifiers[slot] else current = selected end
+        return current ~= nil and current.key == spell.key
+    end
+    local function Select(spell) SelectSpell(spell, slot) end
+
+    return function(_, root)
+        if slot then
+            root:CreateRadio(ns.L.noKeySpell, function() return false end,
+                function() SelectSpell(nil, slot) end)
+        end
+        local groups = ns.GetSpellGroups(db.showLowRanks)
+        if #groups == 0 then
+            root:CreateTitle(ns.L.noSpells)
+            return
+        end
+        for _, group in ipairs(groups) do
+            local submenu = root:CreateButton(group.name)
+            if submenu.SetScrollMode then submenu:SetScrollMode(400) end
+            for _, spell in ipairs(group.spells) do
+                submenu:CreateRadio(ns.SpellLabel(spell), IsSelected, Select, spell)
+            end
+        end
+    end
 end
 
-local function SpellMenu(_, root)
-    local groups = ns.GetSpellGroups(db.showLowRanks)
-    if #groups == 0 then
-        root:CreateTitle(ns.L.noSpells)
-        return
+local function RefreshSpellMenus()
+    window.dropdown:GenerateMenu()
+    for _, dropdown in pairs(window.modifierDropdowns) do dropdown:GenerateMenu() end
+end
+
+-- A lista de graus menores foi desligada: tira os que estiverem escolhidos.
+local function DropLowRanks()
+    local removed = false
+    if selected and selected.rank then
+        selected = nil
+        removed = true
     end
-    for _, group in ipairs(groups) do
-        local submenu = root:CreateButton(group.name)
-        if submenu.SetScrollMode then submenu:SetScrollMode(400) end
-        for _, spell in ipairs(group.spells) do
-            submenu:CreateRadio(ns.SpellLabel(spell), IsSelected, SelectSpell, spell)
+    for _, slot in ipairs(ns.MODIFIERS) do
+        if modifiers[slot] and modifiers[slot].rank then
+            modifiers[slot] = nil
+            removed = true
         end
+    end
+    if removed then
+        UpdateChecks()
+        Regenerate()
     end
 end
 
@@ -163,11 +204,12 @@ end
 -- Texto mexido à mão não tem receita.
 local function Remember(name, isCharacter, body)
     local recipe
-    if body == ns.BuildMacro(db.options, selected, command) then
+    if body == ns.BuildMacro(db.options, selected, command, modifiers) then
         recipe = {
             body = body,
             options = CopyTable(db.options),
             spell = selected and CopyTable(selected),
+            modifiers = CopyTable(modifiers),
             command = command,
         }
     end
@@ -192,6 +234,7 @@ local function OpenMacro(macro)
 
     db.options = ns.MergeOptions(recipe and recipe.options)
     selected = recipe and recipe.spell and CopyTable(recipe.spell) or nil
+    modifiers = recipe and recipe.modifiers and CopyTable(recipe.modifiers) or {}
     command = recipe and recipe.command or ""
     nameTyped = true -- escolher uma skill não renomeia a macro aberta
 
@@ -202,7 +245,7 @@ local function OpenMacro(macro)
     window.commandBox:SetText(command)
     ShowEditorText(macro.body)
     window.pickup:Hide()
-    window.dropdown:GenerateMenu()
+    RefreshSpellMenus()
     window.emotes:GenerateMenu()
     UpdateChecks()
     SetStatus((recipe and ns.L.editingRecipe or ns.L.editingText):format(macro.name))
@@ -286,12 +329,13 @@ end
 local function Reset()
     db.options = ns.DefaultOptions()
     selected = nil
+    modifiers = {}
     command = ""
     nameTyped = false
     SetEditing(nil)
     window.nameBox:SetText("")
     window.commandBox:SetText("")
-    window.dropdown:GenerateMenu()
+    RefreshSpellMenus()
     window.emotes:GenerateMenu()
     window.editList:GenerateMenu()
     UpdateChecks()
@@ -399,14 +443,21 @@ local function CreateWindow()
     f.dropdown:SetPoint("TOPLEFT", MARGIN + 50, y)
     y = y - 28
 
+    -- Skills usadas com uma tecla segurada, lado a lado
+    f.modifierDropdowns = {}
+    for i, slot in ipairs(ns.MODIFIERS) do
+        local x = MARGIN + (i - 1) * COLUMN
+        Label(f, MODIFIER_LABELS[slot]):SetPoint("TOPLEFT", x, y - 6)
+        f.modifierDropdowns[slot] = Dropdown(f, COLUMN - 48, L.noKeySpell)
+        f.modifierDropdowns[slot]:SetPoint("TOPLEFT", x + 42, y)
+    end
+    y = y - 28
+
     local lowRanks = Checkbox(f, L.lowRanks, L.lowRanksTip,
         function(on)
             db.showLowRanks = on
-            if not on and selected and selected.rank then
-                selected = nil
-                Regenerate()
-            end
-            f.dropdown:GenerateMenu()
+            if not on then DropLowRanks() end
+            RefreshSpellMenus()
         end)
     lowRanks:SetPoint("TOPLEFT", MARGIN + 46, y)
     lowRanks:SetChecked(db.showLowRanks)
@@ -512,7 +563,8 @@ local function CreateWindow()
         f.emotes:GenerateMenu()
         Regenerate()
     end)
-    f.dropdown:SetupMenu(SpellMenu)
+    f.dropdown:SetupMenu(SpellMenu())
+    for slot, dropdown in pairs(f.modifierDropdowns) do dropdown:SetupMenu(SpellMenu(slot)) end
     f.emotes:SetupMenu(EmoteMenu)
     f.editList:SetupMenu(MacroMenu)
 
@@ -524,11 +576,11 @@ local function CreateWindow()
         if event == "UPDATE_MACROS" then
             self.editList:GenerateMenu()
         else
-            self.dropdown:GenerateMenu()
+            RefreshSpellMenus()
         end
     end)
     f:HookScript("OnShow", function(self)
-        self.dropdown:GenerateMenu()
+        RefreshSpellMenus()
         self.editList:GenerateMenu()
     end)
 

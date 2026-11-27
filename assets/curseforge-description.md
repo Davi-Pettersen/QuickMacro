@@ -10,6 +10,7 @@ Pick a spell, choose how it should behave, watch the macro text update live, and
 - **Spell list** read from your spellbook, grouped by tab, including pet abilities, with optional lower ranks
 - **Targeting:** mouseover, focus, `@cursor`, `@player`, Alt to self-cast, fall back to your current target
 - **Filters:** allies only (help), enemies only (harm), ignore dead units (nodead)
+- **Modifier keys:** give Shift, Ctrl and Alt their own spells in a single macro
 - **Edit your existing macros:** pick one by name, change it and save it back
 - **Target your mouseover first**, add an emote or any command, then return to your previous target
 - **Extras:**
@@ -39,9 +40,18 @@ Pick a spell, choose how it should behave, watch the macro text update live, and
 
 ## Example
 
+A heal on mouseover, then focus, then your target:
+
 ```
 #showtooltip
 /cast [@mouseover,help,nodead][@focus,help,nodead][] Renew
+```
+
+Judgement normally, Exorcism while holding Shift:
+
+```
+#showtooltip
+/cast [mod:shift] Exorcism; Judgement
 ```
 
 ## Notes

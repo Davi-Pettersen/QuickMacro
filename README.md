@@ -2,7 +2,8 @@
 
 A World of Warcraft: Forever (1.60.1) addon that builds macros by ticking checkboxes.
 Pick a spell, choose targeting and extras, preview the text live and save it as a game macro.
-You can also edit existing macros, and target your mouseover before an emote such as `/wave`.
+You can also edit existing macros, give Shift, Ctrl and Alt their own spells, and target your mouseover
+before an emote such as `/wave`.
 
 Open it in game with `/qm` or `/quickmacro`.
 
