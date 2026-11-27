@@ -10,6 +10,8 @@ Pick a spell, choose how it should behave, watch the macro text update live, and
 - **Spell list** read from your spellbook, grouped by tab, including pet abilities, with optional lower ranks
 - **Targeting:** mouseover, focus, @cursor, @player, Alt to self-cast, fall back to your current target
 - **Filters:** allies only (help), enemies only (harm), ignore dead units (nodead)
+- **Edit your existing macros:** pick one by name, change it and save it back
+- **Target your mouseover first**, add an emote or any command, then return to your previous target
 - **Extras:**
   - #showtooltip
   - Shift to set your focus

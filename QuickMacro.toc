@@ -2,7 +2,7 @@
 ## Title: |cffffc83dQuickMacro|r
 ## Notes: Build macros by ticking checkboxes: mouseover, focus, @cursor, #showtooltip and more. Type /qm
 ## Notes-ptBR: Crie macros marcando caixas: mouseover, foco, @cursor, #showtooltip e mais. Digite /qm
-## Version: 1.0.0
+## Version: 1.1.0
 ## IconTexture: Interface\AddOns\QuickMacro\Media\icon.tga
 ## AddonCompartmentFunc: QuickMacro_OnAddonCompartmentClick
 ## SavedVariablesPerCharacter: QuickMacroDB

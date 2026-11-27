@@ -7,10 +7,13 @@ local COLUMNS = 3
 local COLUMN = (WIDTH - MARGIN * 2) / COLUMNS
 local ROW = 22
 local BOX_HEIGHT = 150
+local SIDE_DROPDOWN = 140 -- listas de emotes e de macros, encostadas à direita
 
 local db
 local window
 local selected     -- skill escolhida na lista
+local command = "" -- linha extra antes da skill
+local editing      -- macro do jogo aberta para edição: { name, body, isCharacter, textOnly }
 local nameTyped    -- o jogador escreveu o próprio nome para a macro
 local confirmName  -- nome aguardando o segundo clique para substituir
 
@@ -18,6 +21,16 @@ local function Label(parent, text, font)
     local label = parent:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
     label:SetText(text)
     return label
+end
+
+local function Tooltip(frame, title, tip)
+    frame:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(title, 1, 0.82, 0)
+        GameTooltip:AddLine(tip, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function Checkbox(parent, text, tip, onClick)
@@ -28,13 +41,7 @@ local function Checkbox(parent, text, tip, onClick)
     check:SetHitRectInsets(0, -(check.label:GetStringWidth() + 4), 0, 0)
     check:SetMotionScriptsWhileDisabled(true)
     check:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
-    check:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(text, 1, 0.82, 0)
-        GameTooltip:AddLine(tip, 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    check:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    Tooltip(check, text, tip)
     return check
 end
 
@@ -46,13 +53,30 @@ local function Button(parent, text, width, onClick)
     return button
 end
 
+local function Input(parent, width, maxLetters)
+    local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    input:SetSize(width, 22)
+    input:SetAutoFocus(false)
+    input:SetMaxLetters(maxLetters)
+    input:SetScript("OnEscapePressed", input.ClearFocus)
+    input:SetScript("OnEnterPressed", input.ClearFocus)
+    return input
+end
+
+local function Dropdown(parent, width, placeholder)
+    local dropdown = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    dropdown:SetWidth(width)
+    dropdown:SetDefaultText(placeholder)
+    return dropdown
+end
+
 local function SetStatus(text)
     window.status:SetText(text or "")
 end
 
 local function ResetConfirm()
     confirmName = nil
-    window.create:SetText(ns.L.create)
+    window.create:SetText(editing and ns.L.saveChanges or ns.L.create)
 end
 
 local function UpdateChecks()
@@ -67,17 +91,28 @@ local function UpdateChecks()
     end
 end
 
--- Refaz o texto a partir das opções. Substitui o que tiver sido editado à mão.
-local function Regenerate()
-    window.editor:SetText(ns.BuildMacro(db.options, selected))
+local function ShowEditorText(text)
+    window.editor:SetText(text)
     window.editor:SetCursorPosition(0)
     window.scroll:SetVerticalScroll(0)
+end
+
+-- Refaz o texto a partir das opções. Substitui o que tiver sido editado à mão.
+local function Regenerate()
     window.pickup:Hide()
-    SetStatus(selected and "" or ns.L.pickSpell)
+    -- Macro que não saiu destas caixas: o texto fica até uma skill ser escolhida.
+    if editing and editing.textOnly then
+        SetStatus(ns.L.textKept)
+        return
+    end
+    ShowEditorText(ns.BuildMacro(db.options, selected, command))
+    local needsSpell = not selected and not db.options.targetMouseover and ns.Command(command) == ""
+    SetStatus(needsSpell and ns.L.pickSpell or "")
 end
 
 local function SelectSpell(spell)
     selected = spell
+    if editing then editing.textOnly = false end
     if not nameTyped then
         window.nameBox:SetText(ns.Truncate(spell.name, ns.MAX_NAME))
     end
@@ -103,11 +138,131 @@ local function SpellMenu(_, root)
     end
 end
 
+local function SetCommand(value)
+    command = value
+    window.commandBox:SetText(value)
+    Regenerate()
+end
+
+local function IsCommand(value)
+    return value ~= "" and command == value
+end
+
+local function EmoteMenu(_, root)
+    root:CreateRadio(ns.L.noEmote, IsCommand, SetCommand, "")
+    for _, emote in ipairs(ns.EMOTES) do
+        root:CreateRadio(emote .. " (" .. ns.L.emoteNames[emote] .. ")", IsCommand, SetCommand, emote)
+    end
+end
+
+local function RecipeKey(name, isCharacter)
+    return (isCharacter and "c:" or "a:") .. name
+end
+
+-- Guarda as escolhas que geraram o texto, para a edição restaurar as caixas depois.
+-- Texto mexido à mão não tem receita.
+local function Remember(name, isCharacter, body)
+    local recipe
+    if body == ns.BuildMacro(db.options, selected, command) then
+        recipe = {
+            body = body,
+            options = CopyTable(db.options),
+            spell = selected and CopyTable(selected),
+            command = command,
+        }
+    end
+    db.recipes[RecipeKey(name, isCharacter)] = recipe
+end
+
+-- Entra no modo de edição (ou sai, com nil) e ajusta os controles que dependem dele.
+local function SetEditing(macro)
+    editing = macro
+    local check = window.perCharacter
+    -- O jogo não move uma macro entre a conta e o personagem.
+    if macro then check:SetChecked(macro.isCharacter) else check:SetChecked(db.perCharacter) end
+    check:SetEnabled(not macro)
+    check.label:SetFontObject(macro and GameFontDisableSmall or GameFontHighlightSmall)
+    window.clear:SetText(macro and ns.L.cancelEdit or ns.L.clear)
+    ResetConfirm()
+end
+
+local function OpenMacro(macro)
+    local recipe = db.recipes[RecipeKey(macro.name, macro.isCharacter)]
+    if recipe and not ns.SameBody(recipe.body, macro.body) then recipe = nil end
+
+    db.options = ns.MergeOptions(recipe and recipe.options)
+    selected = recipe and recipe.spell and CopyTable(recipe.spell) or nil
+    command = recipe and recipe.command or ""
+    nameTyped = true -- escolher uma skill não renomeia a macro aberta
+
+    SetEditing({
+        name = macro.name, body = macro.body, isCharacter = macro.isCharacter, textOnly = not recipe,
+    })
+    window.nameBox:SetText(macro.name)
+    window.commandBox:SetText(command)
+    ShowEditorText(macro.body)
+    window.pickup:Hide()
+    window.dropdown:GenerateMenu()
+    window.emotes:GenerateMenu()
+    UpdateChecks()
+    SetStatus((recipe and ns.L.editingRecipe or ns.L.editingText):format(macro.name))
+end
+
+local function IsEditing(macro)
+    return editing ~= nil and editing.name == macro.name and editing.isCharacter == macro.isCharacter
+end
+
+local function MacroMenu(_, root)
+    local account, character = ns.ListMacros()
+    if #account + #character == 0 then
+        root:CreateTitle(ns.L.noMacros)
+        return
+    end
+    for _, group in ipairs({ { ns.L.accountMacros, account }, { ns.L.characterMacros, character } }) do
+        local title, macros = group[1], group[2]
+        if #macros > 0 then
+            local submenu = root:CreateButton(title)
+            if submenu.SetScrollMode then submenu:SetScrollMode(400) end
+            for _, macro in ipairs(macros) do
+                local label = macro.name
+                if macro.icon then label = "|T" .. macro.icon .. ":16:16|t " .. label end
+                submenu:CreateRadio(label, IsEditing, OpenMacro, macro)
+            end
+        end
+    end
+end
+
+-- Mostra o ícone que leva a macro recém-salva até a barra de ações.
+local function ShowSaved(macro, icon, message)
+    window.pickup.macro = macro
+    window.pickup.icon:SetTexture(icon)
+    window.pickup:Show()
+    SetStatus(message)
+end
+
+local function SaveChanges(name, body)
+    local saved, message = ns.UpdateMacro(editing, name, body)
+    if not saved then
+        SetStatus(message)
+        return
+    end
+    db.recipes[RecipeKey(editing.name, editing.isCharacter)] = nil
+    Remember(saved.name, saved.isCharacter, body)
+    editing.name, editing.body = saved.name, saved.body
+    window.editList:GenerateMenu()
+    ShowSaved(saved, saved.icon, ns.L.updated)
+end
+
 local function Save()
     local name = strtrim(window.nameBox:GetText())
-    local index, message, reason = ns.SaveMacro(name, window.editor:GetText(),
-        selected and selected.icon, db.perCharacter, confirmName == name)
+    local body = window.editor:GetText()
+    if editing then
+        SaveChanges(name, body)
+        return
+    end
 
+    local index, message, reason = ns.SaveMacro(name, body,
+        selected and selected.icon, db.perCharacter, confirmName == name)
     if reason == "exists" then
         confirmName = name
         window.create:SetText(ns.L.replace)
@@ -120,19 +275,25 @@ local function Save()
         return
     end
 
+    local isCharacter = ns.IsCharacterMacro(index)
+    Remember(name, isCharacter, body)
     local _, icon = GetMacroInfo(index)
-    window.pickup.macroName = name
-    window.pickup.icon:SetTexture(selected and selected.icon or icon)
-    window.pickup:Show()
-    SetStatus(ns.L.saved)
+    ShowSaved({ name = name, body = body, isCharacter = isCharacter },
+        selected and selected.icon or icon, ns.L.saved)
 end
 
+-- Volta a uma macro nova, saindo da edição se houver.
 local function Reset()
     db.options = ns.DefaultOptions()
     selected = nil
+    command = ""
     nameTyped = false
+    SetEditing(nil)
     window.nameBox:SetText("")
+    window.commandBox:SetText("")
     window.dropdown:GenerateMenu()
+    window.emotes:GenerateMenu()
+    window.editList:GenerateMenu()
     UpdateChecks()
     Regenerate()
 end
@@ -181,6 +342,18 @@ local function CreateEditor(parent, top)
     return editor, scroll
 end
 
+-- Linha extra antes da skill: digitada à mão ou escolhida na lista de emotes.
+local function CreateCommandRow(f, y)
+    local L = ns.L
+    Label(f, L.command):SetPoint("TOPLEFT", MARGIN, y - 7)
+    f.commandBox = Input(f, 250, ns.MAX_COMMAND)
+    f.commandBox:SetPoint("TOPLEFT", MARGIN + 80, y - 2)
+    Tooltip(f.commandBox, L.command, L.commandTip)
+    f.emotes = Dropdown(f, SIDE_DROPDOWN, L.emotes)
+    f.emotes:SetPoint("TOPRIGHT", -MARGIN, y - 1)
+    return y - 28
+end
+
 local function CreateWindow()
     local L = ns.L
     local f = CreateFrame("Frame", "QuickMacroFrame", UIParent, "ButtonFrameTemplate")
@@ -222,10 +395,8 @@ local function CreateWindow()
 
     -- Lista de skills
     Label(f, L.spell):SetPoint("TOPLEFT", MARGIN, y - 6)
-    f.dropdown = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    f.dropdown = Dropdown(f, WIDTH - MARGIN * 2 - 50, L.spellPlaceholder)
     f.dropdown:SetPoint("TOPLEFT", MARGIN + 50, y)
-    f.dropdown:SetWidth(WIDTH - MARGIN * 2 - 50)
-    f.dropdown:SetDefaultText(L.spellPlaceholder)
     y = y - 28
 
     local lowRanks = Checkbox(f, L.lowRanks, L.lowRanksTip,
@@ -258,23 +429,20 @@ local function CreateWindow()
             check:SetPoint("TOPLEFT", MARGIN - 4 + column * COLUMN, y - line * ROW)
             f.checks[option.key] = check
         end
-        y = y - math.ceil(#section.options / COLUMNS) * ROW - 10
+        y = y - math.ceil(#section.options / COLUMNS) * ROW
+        if section.id == "before" then y = CreateCommandRow(f, y) end
+        y = y - 10
     end
 
     -- Nome e botões
     Label(f, L.name):SetPoint("TOPLEFT", MARGIN, y - 5)
-    f.nameBox = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.nameBox = Input(f, 140, ns.MAX_NAME)
     f.nameBox:SetPoint("TOPLEFT", MARGIN + 56, y)
-    f.nameBox:SetSize(140, 22)
-    f.nameBox:SetAutoFocus(false)
-    f.nameBox:SetMaxLetters(ns.MAX_NAME)
-    f.nameBox:SetScript("OnEscapePressed", f.nameBox.ClearFocus)
-    f.nameBox:SetScript("OnEnterPressed", f.nameBox.ClearFocus)
 
-    local perCharacter = Checkbox(f, L.perCharacter, L.perCharacterTip,
+    f.perCharacter = Checkbox(f, L.perCharacter, L.perCharacterTip,
         function(on) db.perCharacter = on end)
-    perCharacter:SetPoint("TOPLEFT", MARGIN + 210, y + 1)
-    perCharacter:SetChecked(db.perCharacter)
+    f.perCharacter:SetPoint("TOPLEFT", MARGIN + 210, y + 1)
+    f.perCharacter:SetChecked(db.perCharacter)
     y = y - 32
 
     f.create = Button(f, L.create, 120, Save)
@@ -285,8 +453,10 @@ local function CreateWindow()
         SetStatus(L.textSelected)
     end)
     selectText:SetPoint("LEFT", f.create, "RIGHT", 6, 0)
-    local clear = Button(f, L.clear, 80, Reset)
-    clear:SetPoint("LEFT", selectText, "RIGHT", 6, 0)
+    f.clear = Button(f, L.clear, 80, Reset)
+    f.clear:SetPoint("LEFT", selectText, "RIGHT", 6, 0)
+    f.editList = Dropdown(f, SIDE_DROPDOWN, L.editMacro)
+    f.editList:SetPoint("TOPRIGHT", -MARGIN, y)
     y = y - 32
 
     -- Aparece depois de salvar: leva a macro até a barra de ações.
@@ -302,8 +472,8 @@ local function CreateWindow()
             SetStatus(L.combatMove)
             return
         end
-        local index = GetMacroIndexByName(self.macroName)
-        if index and index > 0 then PickupMacro(index) end
+        local macro = ns.FindMacro(self.macro.name, self.macro.body, self.macro.isCharacter)
+        if macro then PickupMacro(macro.index) end
     end
     f.pickup:SetScript("OnClick", Pickup)
     f.pickup:SetScript("OnDragStart", Pickup)
@@ -336,14 +506,31 @@ local function CreateWindow()
         if userInput then nameTyped = self:GetText() ~= "" end
         ResetConfirm()
     end)
-    f.dropdown:SetupMenu(SpellMenu)
-
-    -- Skill nova aprendida (ou pet trocado) com a janela aberta.
-    f:RegisterEvent("SPELLS_CHANGED")
-    f:SetScript("OnEvent", function(self)
-        if self:IsShown() then self.dropdown:GenerateMenu() end
+    f.commandBox:SetScript("OnTextChanged", function(self, userInput)
+        if not userInput then return end
+        command = self:GetText()
+        f.emotes:GenerateMenu()
+        Regenerate()
     end)
-    f:HookScript("OnShow", function(self) self.dropdown:GenerateMenu() end)
+    f.dropdown:SetupMenu(SpellMenu)
+    f.emotes:SetupMenu(EmoteMenu)
+    f.editList:SetupMenu(MacroMenu)
+
+    -- Skill nova, pet trocado ou macros alteradas com a janela aberta.
+    f:RegisterEvent("SPELLS_CHANGED")
+    f:RegisterEvent("UPDATE_MACROS")
+    f:SetScript("OnEvent", function(self, event)
+        if not self:IsShown() then return end
+        if event == "UPDATE_MACROS" then
+            self.editList:GenerateMenu()
+        else
+            self.dropdown:GenerateMenu()
+        end
+    end)
+    f:HookScript("OnShow", function(self)
+        self.dropdown:GenerateMenu()
+        self.editList:GenerateMenu()
+    end)
 
     UpdateChecks()
     Regenerate()
@@ -361,11 +548,8 @@ loader:SetScript("OnEvent", function(self, _, name)
     if name ~= ADDON_NAME then return end
     QuickMacroDB = QuickMacroDB or {}
     db = QuickMacroDB
-    local options = ns.DefaultOptions()
-    for key, value in pairs(db.options or {}) do
-        if options[key] ~= nil then options[key] = value end
-    end
-    db.options = options
+    db.options = ns.MergeOptions(db.options)
+    db.recipes = db.recipes or {}
     if db.perCharacter == nil then db.perCharacter = true end
     ns.L = ns.GetStrings(db.language)
     self:UnregisterEvent("ADDON_LOADED")
